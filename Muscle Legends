@@ -1,0 +1,1271 @@
+-- ==========================================
+-- ❄️ WINTER HUB : PREMIUM UI EDITION (Clean Border + Logo Collapse)
+-- ==========================================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local CoreGui = game:GetService("CoreGui")
+local CollectionService = game:GetService("CollectionService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local VirtualUser = game:GetService("VirtualUser")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:FindFirstChild("PlayerGui") or CoreGui
+
+local muscleEvent = LocalPlayer:WaitForChild("muscleEvent")
+local rEvents = ReplicatedStorage:WaitForChild("rEvents")
+local sellPetEvent = rEvents:WaitForChild("sellPetEvent")
+local machineSkinRemote = rEvents:WaitForChild("machineSkinRemote")
+
+local christmasShopRemote = nil
+task.spawn(function()
+    local pkg = ReplicatedStorage:WaitForChild("packages", 10)
+    local net = pkg and pkg:WaitForChild("Net", 10)
+    christmasShopRemote = net and net:WaitForChild("RF/ChristmasShop", 10)
+end)
+
+-- ==========================================
+-- 💾 GLOBAL STATE & CONFIG
+-- ==========================================
+_G.AutoBoss = false
+_G.AutoEventBoss = false
+_G.IsCollapsed = false
+_G.LoopWalkSpeed = false
+_G.WalkSpeedValue = 16
+_G.AutoSellPet = false
+_G.AutoSellSkin = false
+_G.AutoBuyShop = false
+
+local ConfigFile = "Zenith_WinterBossConfig.json"
+_G.EventBossList = {
+    { Name = "North Star Titan", Enabled = true, Distance = 1, Height = 50, Color = Color3.fromRGB(255, 214, 102) },
+    { Name = "Krampus Warlord", Enabled = true, Distance = 1, Height = 50, Color = Color3.fromRGB(255, 107, 107) },
+    { Name = "Peppermint Commander", Enabled = true, Distance = 1, Height = 50, Color = Color3.fromRGB(255, 138, 192) },
+    { Name = "Cookie Crusher", Enabled = true, Distance = 1, Height = 50, Color = Color3.fromRGB(255, 179, 102) },
+    { Name = "Frostfang Yeti", Enabled = true, Distance = 1, Height = 50, Color = Color3.fromRGB(115, 215, 255) }
+}
+
+_G.ShopItemList = {
+    { Id = "GingerbreadBarbell", Name = "Gingerbread Barbell", Price = "1k", Enabled = false },
+    { Id = "GildedGingerbreadBench", Name = "Gilded Gingerbread Bench", Price = "2k", Enabled = false },
+    { Id = "CinnamonStrengthShake", Name = "Cinnamon Strength Shake", Price = "1.2k", Enabled = false },
+    { Id = "FestiveTrait", Name = "Festive Trait", Price = "8k", Enabled = true },
+    { Id = "PeppermintPup", Name = "Peppermint Pup", Price = "4k", Enabled = false },
+    { Id = "SugarplumPhoenix", Name = "Sugarplum Phoenix", Price = "8k", Enabled = true },
+    { Id = "CookieCrumbleAura", Name = "Cookie Crumble Aura", Price = "2k", Enabled = false },
+    { Id = "SugarStarAscensionAura", Name = "Sugar Star Ascension Aura", Price = "3.5k", Enabled = false }
+}
+
+local function SaveBossConfig()
+    if writefile then
+        pcall(function()
+            local toSave = {}
+            for _, b in ipairs(_G.EventBossList) do
+                toSave[b.Name] = { Enabled = b.Enabled, Distance = b.Distance, Height = b.Height }
+            end
+            toSave._Shop = {}
+            for _, item in ipairs(_G.ShopItemList) do
+                toSave._Shop[item.Id] = item.Enabled
+            end
+            toSave._Settings = {
+                LoopWalkSpeed = _G.LoopWalkSpeed,
+                WalkSpeedValue = _G.WalkSpeedValue,
+                AutoSellPet = _G.AutoSellPet,
+                AutoSellSkin = _G.AutoSellSkin,
+                AutoBuyShop = _G.AutoBuyShop
+            }
+            writefile(ConfigFile, HttpService:JSONEncode(toSave))
+        end)
+    end
+end
+
+local function LoadBossConfig()
+    if readfile and isfile and isfile(ConfigFile) then
+        local s, r = pcall(function() return HttpService:JSONDecode(readfile(ConfigFile)) end)
+        if s and type(r) == "table" then
+            for _, b in ipairs(_G.EventBossList) do
+                local saved = r[b.Name]
+                if saved then
+                    if saved.Enabled ~= nil then b.Enabled = saved.Enabled end
+                    if saved.Distance ~= nil then b.Distance = tonumber(saved.Distance) or 1 end
+                    if saved.Height ~= nil then b.Height = tonumber(saved.Height) or 50 end
+                end
+            end
+            if r._Shop then
+                for _, item in ipairs(_G.ShopItemList) do
+                    if r._Shop[item.Id] ~= nil then item.Enabled = r._Shop[item.Id] end
+                end
+            end
+            if r._Settings then
+                if r._Settings.LoopWalkSpeed ~= nil then _G.LoopWalkSpeed = r._Settings.LoopWalkSpeed end
+                if r._Settings.WalkSpeedValue ~= nil then
+                    _G.WalkSpeedValue = math.clamp(tonumber(r._Settings.WalkSpeedValue) or 16, 1, 500)
+                end
+                if r._Settings.AutoSellPet ~= nil then _G.AutoSellPet = r._Settings.AutoSellPet end
+                if r._Settings.AutoSellSkin ~= nil then _G.AutoSellSkin = r._Settings.AutoSellSkin end
+                if r._Settings.AutoBuyShop ~= nil then _G.AutoBuyShop = r._Settings.AutoBuyShop end
+            end
+        end
+    end
+end
+LoadBossConfig()
+
+-- ==========================================
+-- 🎨 PREMIUM THEME & HELPERS
+-- ==========================================
+local Theme = {
+    Bg = Color3.fromRGB(13, 15, 21),
+    TopBar = Color3.fromRGB(17, 20, 29),
+    Card = Color3.fromRGB(21, 24, 34),
+    CardHover = Color3.fromRGB(27, 31, 44),
+    Input = Color3.fromRGB(14, 16, 23),
+    Stroke = Color3.fromRGB(40, 46, 64),
+    StrokeLight = Color3.fromRGB(68, 80, 110),
+    Accent = Color3.fromRGB(86, 182, 255),
+    Green = Color3.fromRGB(72, 224, 138),
+    GreenBg = Color3.fromRGB(20, 48, 36),
+    Red = Color3.fromRGB(245, 95, 105),
+    RedBg = Color3.fromRGB(52, 22, 28),
+    Yellow = Color3.fromRGB(255, 210, 95),
+    YellowBg = Color3.fromRGB(52, 43, 20),
+    BlueBg = Color3.fromRGB(20, 38, 56),
+    BlueBgHover = Color3.fromRGB(28, 54, 80),
+    MutedBg = Color3.fromRGB(28, 32, 44),
+    Text = Color3.fromRGB(242, 245, 252),
+    SubText = Color3.fromRGB(138, 148, 172),
+    SwitchOff = Color3.fromRGB(42, 47, 62)
+}
+
+local function Tween(obj, props, duration, style)
+    TweenService:Create(obj, TweenInfo.new(duration or 0.18, style or Enum.EasingStyle.Quart, Enum.EasingDirection.Out), props):Play()
+end
+
+local function FormatNumber(n)
+    if not n then return "0" end
+    n = math.floor(tonumber(n) or 0)
+    local formatted = tostring(n)
+    while true do
+        local k
+        formatted, k = string.gsub(formatted, "^(-?%d+)(%d%d%d)", '%1,%2')
+        if k == 0 then break end
+    end
+    return formatted
+end
+
+-- ==========================================
+-- 🖼️ SCREEN GUI & MAIN WINDOW
+-- ==========================================
+local guiName = "ZenithWinterBossUI"
+if PlayerGui:FindFirstChild(guiName) then PlayerGui[guiName]:Destroy() end
+
+local ScreenGui = Instance.new("ScreenGui", PlayerGui)
+ScreenGui.Name = guiName
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local connections = {}
+local isScriptAlive = true
+
+table.insert(connections, LocalPlayer.Idled:Connect(function()
+    VirtualUser:CaptureController()
+    VirtualUser:ClickButton2(Vector2.new())
+end))
+
+local WIDTH = 380
+local FULL_HEIGHT = 560
+local COLLAPSED_HEIGHT = 48
+
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size = UDim2.new(0, WIDTH, 0, _G.IsCollapsed and COLLAPSED_HEIGHT or FULL_HEIGHT)
+MainFrame.Position = UDim2.new(0.5, -WIDTH / 2, 0.5, -FULL_HEIGHT / 2)
+MainFrame.BackgroundColor3 = Theme.Bg
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.ClipsDescendants = true
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
+
+local MainGrad = Instance.new("UIGradient", MainFrame)
+MainGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(215, 222, 235))
+})
+MainGrad.Rotation = 135
+
+local MainStroke = Instance.new("UIStroke", MainFrame)
+MainStroke.Thickness = 1.2
+MainStroke.Color = Theme.StrokeLight
+MainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+local StrokeGrad = Instance.new("UIGradient", MainStroke)
+StrokeGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Theme.Accent),
+    ColorSequenceKeypoint.new(0.5, Theme.Stroke),
+    ColorSequenceKeypoint.new(1, Theme.StrokeLight)
+})
+StrokeGrad.Rotation = 45
+
+-- TopBar (โค้งรับกับ MainFrame พอดี ไม่โผล่เหลี่ยม)
+local TopBar = Instance.new("Frame", MainFrame)
+TopBar.Size = UDim2.new(1, 0, 0, COLLAPSED_HEIGHT)
+TopBar.BackgroundColor3 = Theme.TopBar
+TopBar.BorderSizePixel = 0
+TopBar.Active = true
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 14)
+
+-- ตัวปิดมุมโค้งด้านล่างของ TopBar (แสดงเฉพาะตอนกาง)
+local TopBarFiller = Instance.new("Frame", TopBar)
+TopBarFiller.Size = UDim2.new(1, 0, 0, 14)
+TopBarFiller.Position = UDim2.new(0, 0, 1, -14)
+TopBarFiller.BackgroundColor3 = Theme.TopBar
+TopBarFiller.BorderSizePixel = 0
+TopBarFiller.ZIndex = 1
+TopBarFiller.Visible = not _G.IsCollapsed
+
+local TopDivider = Instance.new("Frame", TopBar)
+TopDivider.Size = UDim2.new(1, 0, 0, 1)
+TopDivider.Position = UDim2.new(0, 0, 1, -1)
+TopDivider.BackgroundColor3 = Theme.Stroke
+TopDivider.BorderSizePixel = 0
+TopDivider.ZIndex = 2
+TopDivider.Visible = not _G.IsCollapsed
+
+-- ปุ่มโลโก้หิมะ (กดเพื่อพับ/กาง)
+local IconBadge = Instance.new("TextButton", TopBar)
+IconBadge.Size = UDim2.new(0, 30, 0, 30)
+IconBadge.Position = UDim2.new(0, 11, 0.5, -15)
+IconBadge.BackgroundColor3 = Theme.BlueBg
+IconBadge.Text = "❄️"
+IconBadge.TextSize = 15
+IconBadge.AutoButtonColor = false
+IconBadge.ZIndex = 3
+Instance.new("UICorner", IconBadge).CornerRadius = UDim.new(0, 8)
+local iconStroke = Instance.new("UIStroke", IconBadge)
+iconStroke.Color = Theme.Accent; iconStroke.Transparency = 0.45
+
+IconBadge.MouseEnter:Connect(function()
+    Tween(IconBadge, { BackgroundColor3 = Theme.BlueBgHover }, 0.14)
+    Tween(iconStroke, { Transparency = 0.1 }, 0.14)
+end)
+IconBadge.MouseLeave:Connect(function()
+    Tween(IconBadge, { BackgroundColor3 = Theme.BlueBg }, 0.14)
+    Tween(iconStroke, { Transparency = 0.45 }, 0.14)
+end)
+
+local TitleLbl = Instance.new("TextLabel", TopBar)
+TitleLbl.Size = UDim2.new(1, -60, 0, 18)
+TitleLbl.Position = UDim2.new(0, 50, 0, 7)
+TitleLbl.BackgroundTransparency = 1
+TitleLbl.Text = "WINTER HUB"
+TitleLbl.TextColor3 = Theme.Text
+TitleLbl.Font = Enum.Font.GothamBlack
+TitleLbl.TextSize = 14
+TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+TitleLbl.ZIndex = 3
+
+local SubTitleLbl = Instance.new("TextLabel", TopBar)
+SubTitleLbl.Size = UDim2.new(1, -60, 0, 14)
+SubTitleLbl.Position = UDim2.new(0, 50, 0, 25)
+SubTitleLbl.BackgroundTransparency = 1
+SubTitleLbl.Text = "Auto Boss • Candy Shop"
+SubTitleLbl.TextColor3 = Theme.SubText
+SubTitleLbl.Font = Enum.Font.GothamMedium
+SubTitleLbl.TextSize = 10
+SubTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+SubTitleLbl.ZIndex = 3
+
+-- Dragging
+local dragging, dragStart, startPos
+TopBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; dragStart = input.Position; startPos = MainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        Tween(MainFrame, { Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y) }, 0.08)
+    end
+end))
+
+-- ==========================================
+-- 📑 SEGMENTED 3-TAB NAVIGATION
+-- ==========================================
+local Body = Instance.new("Frame", MainFrame)
+Body.Size = UDim2.new(1, 0, 1, -COLLAPSED_HEIGHT)
+Body.Position = UDim2.new(0, 0, 0, COLLAPSED_HEIGHT)
+Body.BackgroundTransparency = 1
+Body.Visible = not _G.IsCollapsed
+
+local TabWrap = Instance.new("Frame", Body)
+TabWrap.Size = UDim2.new(1, -24, 0, 34)
+TabWrap.Position = UDim2.new(0, 12, 0, 10)
+TabWrap.BackgroundColor3 = Theme.Input
+Instance.new("UICorner", TabWrap).CornerRadius = UDim.new(0, 9)
+Instance.new("UIStroke", TabWrap).Color = Theme.Stroke
+
+local TabIndicator = Instance.new("Frame", TabWrap)
+TabIndicator.Size = UDim2.new(1/3, -4, 1, -6)
+TabIndicator.Position = UDim2.new(0, 3, 0, 3)
+TabIndicator.BackgroundColor3 = Theme.CardHover
+Instance.new("UICorner", TabIndicator).CornerRadius = UDim.new(0, 7)
+local indStroke = Instance.new("UIStroke", TabIndicator)
+indStroke.Color = Theme.Accent; indStroke.Transparency = 0.45
+
+local TabButtons = {}
+local Pages = {}
+
+local function CreatePage()
+    local page = Instance.new("ScrollingFrame", Body)
+    page.Size = UDim2.new(1, 0, 1, -54)
+    page.Position = UDim2.new(0, 0, 0, 52)
+    page.BackgroundTransparency = 1
+    page.BorderSizePixel = 0
+    page.ScrollBarThickness = 3
+    page.ScrollBarImageColor3 = Theme.StrokeLight
+    page.Visible = false
+
+    local layout = Instance.new("UIListLayout", page)
+    layout.Padding = UDim.new(0, 8)
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local pad = Instance.new("UIPadding", page)
+    pad.PaddingTop = UDim.new(0, 4)
+    pad.PaddingBottom = UDim.new(0, 14)
+
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        page.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 20)
+    end)
+    return page
+end
+
+local tabDefs = {
+    { key = "boss", label = "❄️ บอส" },
+    { key = "shop", label = "🍬 ร้านค้า" },
+    { key = "misc", label = "⚙️ ตั้งค่า" }
+}
+
+for idx, def in ipairs(tabDefs) do
+    local btn = Instance.new("TextButton", TabWrap)
+    btn.Size = UDim2.new(1/3, 0, 1, 0)
+    btn.Position = UDim2.new((idx - 1) / 3, 0, 0, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = def.label
+    btn.TextColor3 = idx == 1 and Theme.Text or Theme.SubText
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.ZIndex = 2
+    TabButtons[idx] = btn
+
+    local page = CreatePage()
+    page.Visible = (idx == 1)
+    Pages[def.key] = page
+
+    btn.MouseButton1Click:Connect(function()
+        Tween(TabIndicator, { Position = UDim2.new((idx - 1) / 3, 3, 0, 3) }, 0.22, Enum.EasingStyle.Quint)
+        for i, b in ipairs(TabButtons) do
+            Tween(b, { TextColor3 = (i == idx) and Theme.Text or Theme.SubText }, 0.16)
+        end
+        for k, p in pairs(Pages) do
+            p.Visible = (k == def.key)
+        end
+    end)
+end
+
+-- Collapse via Snowflake Logo
+IconBadge.MouseButton1Click:Connect(function()
+    _G.IsCollapsed = not _G.IsCollapsed
+    if _G.IsCollapsed then
+        Body.Visible = false
+        TopBarFiller.Visible = false
+        TopDivider.Visible = false
+        Tween(MainFrame, { Size = UDim2.new(0, WIDTH, 0, COLLAPSED_HEIGHT) }, 0.24, Enum.EasingStyle.Quint)
+    else
+        TopBarFiller.Visible = true
+        TopDivider.Visible = true
+        Tween(MainFrame, { Size = UDim2.new(0, WIDTH, 0, FULL_HEIGHT) }, 0.24, Enum.EasingStyle.Quint)
+        task.delay(0.08, function() if not _G.IsCollapsed then Body.Visible = true end end)
+    end
+end)
+
+table.insert(connections, UserInputService.InputBegan:Connect(function(input, gp)
+    if not gp and input.KeyCode == Enum.KeyCode.LeftControl then
+        MainFrame.Visible = not MainFrame.Visible
+    end
+end))
+
+-- ==========================================
+-- 🧩 UI COMPONENT BUILDERS
+-- ==========================================
+local orderCount = 0
+local function NextOrder() orderCount = orderCount + 1; return orderCount end
+
+local function CreateSectionHeader(parent, title)
+    local lbl = Instance.new("TextLabel", parent)
+    lbl.Size = UDim2.new(1, -28, 0, 18)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = string.upper(title)
+    lbl.TextColor3 = Theme.SubText
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 10
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.LayoutOrder = NextOrder()
+    return lbl
+end
+
+local function CreatePillBadge(parent, defaultText, bgColor, textColor)
+    local badge = Instance.new("Frame", parent)
+    badge.AutomaticSize = Enum.AutomaticSize.X
+    badge.Size = UDim2.new(0, 0, 0, 20)
+    badge.BackgroundColor3 = bgColor or Theme.MutedBg
+    Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
+
+    local pad = Instance.new("UIPadding", badge)
+    pad.PaddingLeft = UDim.new(0, 8); pad.PaddingRight = UDim.new(0, 8)
+
+    local lbl = Instance.new("TextLabel", badge)
+    lbl.AutomaticSize = Enum.AutomaticSize.X
+    lbl.Size = UDim2.new(0, 0, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = defaultText
+    lbl.TextColor3 = textColor or Theme.SubText
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 10
+
+    return badge, lbl
+end
+
+local function CreateSwitch(parent, initialState, onToggle)
+    local track = Instance.new("TextButton", parent)
+    track.Size = UDim2.new(0, 40, 0, 22)
+    track.BackgroundColor3 = initialState and Theme.Accent or Theme.SwitchOff
+    track.Text = ""
+    track.AutoButtonColor = false
+    Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
+
+    local knob = Instance.new("Frame", track)
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = initialState and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+    knob.BackgroundColor3 = Color3.new(1, 1, 1)
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+    local state = initialState
+    local function SetState(val)
+        state = val
+        Tween(track, { BackgroundColor3 = state and Theme.Accent or Theme.SwitchOff }, 0.18)
+        Tween(knob, { Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8) }, 0.2, Enum.EasingStyle.Back)
+    end
+
+    track.MouseButton1Click:Connect(function()
+        SetState(not state)
+        if onToggle then onToggle(state) end
+    end)
+
+    return track, SetState
+end
+
+local function CreateToggleCard(parent, title, subtitle, globalVar, saveOnToggle)
+    local card = Instance.new("TextButton", parent)
+    card.Size = UDim2.new(1, -24, 0, subtitle and 50 or 42)
+    card.BackgroundColor3 = Theme.Card
+    card.Text = ""
+    card.AutoButtonColor = false
+    card.LayoutOrder = NextOrder()
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+    local st = Instance.new("UIStroke", card); st.Color = Theme.Stroke
+
+    local titleLbl = Instance.new("TextLabel", card)
+    titleLbl.Size = UDim2.new(1, -70, 0, 18)
+    titleLbl.Position = UDim2.new(0, 12, 0, subtitle and 8 or 12)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Text = title
+    titleLbl.TextColor3 = Theme.Text
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 12
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    if subtitle then
+        local subLbl = Instance.new("TextLabel", card)
+        subLbl.Size = UDim2.new(1, -70, 0, 14)
+        subLbl.Position = UDim2.new(0, 12, 0, 27)
+        subLbl.BackgroundTransparency = 1
+        subLbl.Text = subtitle
+        subLbl.TextColor3 = Theme.SubText
+        subLbl.Font = Enum.Font.GothamMedium
+        subLbl.TextSize = 10
+        subLbl.TextXAlignment = Enum.TextXAlignment.Left
+    end
+
+    local track, setState = CreateSwitch(card, _G[globalVar], function(val)
+        _G[globalVar] = val
+        if saveOnToggle then SaveBossConfig() end
+    end)
+    track.Position = UDim2.new(1, -52, 0.5, -11)
+
+    card.MouseEnter:Connect(function() Tween(card, { BackgroundColor3 = Theme.CardHover }, 0.12) end)
+    card.MouseLeave:Connect(function() Tween(card, { BackgroundColor3 = Theme.Card }, 0.12) end)
+    card.MouseButton1Click:Connect(function()
+        _G[globalVar] = not _G[globalVar]
+        setState(_G[globalVar])
+        if saveOnToggle then SaveBossConfig() end
+    end)
+
+    return card
+end
+
+local function CreateMiniInput(parent, defaultText, width, onCommit)
+    local box = Instance.new("TextBox", parent)
+    box.Size = UDim2.new(0, width, 0, 22)
+    box.BackgroundColor3 = Theme.Input
+    box.TextColor3 = Theme.Text
+    box.Font = Enum.Font.GothamBold
+    box.TextSize = 11
+    box.Text = tostring(defaultText)
+    box.ClearTextOnFocus = false
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+    local st = Instance.new("UIStroke", box); st.Color = Theme.Stroke
+
+    box.Focused:Connect(function() Tween(st, { Color = Theme.Accent }, 0.14) end)
+    box.FocusLost:Connect(function()
+        Tween(st, { Color = Theme.Stroke }, 0.14)
+        onCommit(box)
+    end)
+    return box
+end
+
+-- ==========================================
+-- ❄️ TAB 1: BOSSES
+-- ==========================================
+local BossPage = Pages.boss
+
+CreateSectionHeader(BossPage, "Arena Boss")
+CreateToggleCard(BossPage, "ตีบอสปกติอัตโนมัติ", "วาร์ปตีบอสในอารีน่า + เก็บกล่องสมบัติ", "AutoBoss")
+
+local arenaCard = Instance.new("Frame", BossPage)
+arenaCard.Size = UDim2.new(1, -24, 0, 52)
+arenaCard.BackgroundColor3 = Theme.Card
+arenaCard.LayoutOrder = NextOrder()
+Instance.new("UICorner", arenaCard).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", arenaCard).Color = Theme.Stroke
+
+local uiBossNormalName = Instance.new("TextLabel", arenaCard)
+uiBossNormalName.Size = UDim2.new(1, -24, 0, 18)
+uiBossNormalName.Position = UDim2.new(0, 12, 0, 8)
+uiBossNormalName.BackgroundTransparency = 1
+uiBossNormalName.RichText = true
+uiBossNormalName.Text = 'บอสที่เกิด : <font color="#8a94ac">ไม่มี</font>'
+uiBossNormalName.TextColor3 = Theme.Text
+uiBossNormalName.Font = Enum.Font.GothamBold
+uiBossNormalName.TextSize = 12
+uiBossNormalName.TextXAlignment = Enum.TextXAlignment.Left
+
+local uiBossNormalHp = Instance.new("TextLabel", arenaCard)
+uiBossNormalHp.Size = UDim2.new(1, -24, 0, 16)
+uiBossNormalHp.Position = UDim2.new(0, 12, 0, 28)
+uiBossNormalHp.BackgroundTransparency = 1
+uiBossNormalHp.Text = "HP : 0 / 0"
+uiBossNormalHp.TextColor3 = Theme.Red
+uiBossNormalHp.Font = Enum.Font.GothamBold
+uiBossNormalHp.TextSize = 11
+uiBossNormalHp.TextXAlignment = Enum.TextXAlignment.Left
+
+CreateSectionHeader(BossPage, "Winter Event Bosses")
+CreateToggleCard(BossPage, "ตีบอสอีเวนต์อัตโนมัติ", "ไล่ตีตามตัวที่เปิดไว้ • หลังฆ่า North Star กด E 10 วิ", "AutoEventBoss")
+
+local bossStatusLabels = {}
+for _, bossData in ipairs(_G.EventBossList) do
+    local card = Instance.new("Frame", BossPage)
+    card.Size = UDim2.new(1, -24, 0, 66)
+    card.BackgroundColor3 = Theme.Card
+    card.LayoutOrder = NextOrder()
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+    local cStroke = Instance.new("UIStroke", card); cStroke.Color = Theme.Stroke
+
+    local bar = Instance.new("Frame", card)
+    bar.Size = UDim2.new(0, 3, 0, 44)
+    bar.Position = UDim2.new(0, 0, 0.5, -22)
+    bar.BackgroundColor3 = bossData.Color
+    bar.BorderSizePixel = 0
+    Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+
+    local chk = Instance.new("TextButton", card)
+    chk.Size = UDim2.new(0, 20, 0, 20)
+    chk.Position = UDim2.new(0, 12, 0, 9)
+    chk.BackgroundColor3 = bossData.Enabled and Theme.Green or Theme.Input
+    chk.Text = bossData.Enabled and "✓" or ""
+    chk.TextColor3 = Color3.fromRGB(10, 22, 16)
+    chk.Font = Enum.Font.GothamBlack
+    chk.TextSize = 12
+    chk.AutoButtonColor = false
+    Instance.new("UICorner", chk).CornerRadius = UDim.new(0, 6)
+    local chkStroke = Instance.new("UIStroke", chk)
+    chkStroke.Color = bossData.Enabled and Theme.Green or Theme.Stroke
+
+    chk.MouseButton1Click:Connect(function()
+        bossData.Enabled = not bossData.Enabled
+        chk.Text = bossData.Enabled and "✓" or ""
+        Tween(chk, { BackgroundColor3 = bossData.Enabled and Theme.Green or Theme.Input }, 0.14)
+        Tween(chkStroke, { Color = bossData.Enabled and Theme.Green or Theme.Stroke }, 0.14)
+        SaveBossConfig()
+    end)
+
+    local nameLbl = Instance.new("TextLabel", card)
+    nameLbl.Size = UDim2.new(0.55, 0, 0, 20)
+    nameLbl.Position = UDim2.new(0, 40, 0, 9)
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Text = bossData.Name
+    nameLbl.TextColor3 = Theme.Text
+    nameLbl.Font = Enum.Font.GothamBold
+    nameLbl.TextSize = 12
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local hpBadge, hpLbl = CreatePillBadge(card, "รอเกิด", Theme.MutedBg, Theme.SubText)
+    hpBadge.AnchorPoint = Vector2.new(1, 0)
+    hpBadge.Position = UDim2.new(1, -10, 0, 9)
+
+    local hLbl = Instance.new("TextLabel", card)
+    hLbl.Size = UDim2.new(0, 46, 0, 22)
+    hLbl.Position = UDim2.new(0, 12, 0, 36)
+    hLbl.BackgroundTransparency = 1
+    hLbl.Text = "สูง (H)"
+    hLbl.TextColor3 = Theme.SubText
+    hLbl.Font = Enum.Font.GothamMedium
+    hLbl.TextSize = 11
+    hLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    CreateMiniInput(card, bossData.Height, 64, function(box)
+        local num = tonumber(box.Text)
+        if num then bossData.Height = num; SaveBossConfig() else box.Text = tostring(bossData.Height) end
+    end).Position = UDim2.new(0, 56, 0, 36)
+
+    local dLbl = Instance.new("TextLabel", card)
+    dLbl.Size = UDim2.new(0, 50, 0, 22)
+    dLbl.Position = UDim2.new(0, 134, 0, 36)
+    dLbl.BackgroundTransparency = 1
+    dLbl.Text = "ห่าง (D)"
+    dLbl.TextColor3 = Theme.SubText
+    dLbl.Font = Enum.Font.GothamMedium
+    dLbl.TextSize = 11
+    dLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    CreateMiniInput(card, bossData.Distance, 64, function(box)
+        local num = tonumber(box.Text)
+        if num then bossData.Distance = num; SaveBossConfig() else box.Text = tostring(bossData.Distance) end
+    end).Position = UDim2.new(0, 182, 0, 36)
+
+    bossStatusLabels[bossData.Name] = { badge = hpBadge, label = hpLbl, color = bossData.Color }
+end
+
+-- ==========================================
+-- 🍬 TAB 2: CANDY CANE SHOP
+-- ==========================================
+local ShopPage = Pages.shop
+
+CreateSectionHeader(ShopPage, "Candy Cane Shop")
+
+local timerCard = Instance.new("Frame", ShopPage)
+timerCard.Size = UDim2.new(1, -24, 0, 38)
+timerCard.BackgroundColor3 = Theme.Card
+timerCard.LayoutOrder = NextOrder()
+Instance.new("UICorner", timerCard).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", timerCard).Color = Theme.Stroke
+
+local timerTitle = Instance.new("TextLabel", timerCard)
+timerTitle.Size = UDim2.new(0.45, 0, 1, 0)
+timerTitle.Position = UDim2.new(0, 12, 0, 0)
+timerTitle.BackgroundTransparency = 1
+timerTitle.Text = "🕒 เวลารีสต็อก"
+timerTitle.TextColor3 = Theme.SubText
+timerTitle.Font = Enum.Font.GothamBold
+timerTitle.TextSize = 11
+timerTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+local timerBadge, uiRestockTimer = CreatePillBadge(timerCard, "กำลังโหลด...", Theme.YellowBg, Theme.Yellow)
+timerBadge.AnchorPoint = Vector2.new(1, 0.5)
+timerBadge.Position = UDim2.new(1, -10, 0.5, 0)
+
+CreateToggleCard(ShopPage, "ซื้อของทางไกลอัตโนมัติ", "ซื้อทันทีเมื่อไอเทมที่ติ๊กไว้มีของในร้าน", "AutoBuyShop", true)
+CreateSectionHeader(ShopPage, "รายการสินค้า (8 ชิ้น)")
+
+local shopStatusLabels = {}
+for _, item in ipairs(_G.ShopItemList) do
+    local card = Instance.new("Frame", ShopPage)
+    card.Size = UDim2.new(1, -24, 0, 48)
+    card.BackgroundColor3 = Theme.Card
+    card.LayoutOrder = NextOrder()
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+    Instance.new("UIStroke", card).Color = Theme.Stroke
+
+    local chk = Instance.new("TextButton", card)
+    chk.Size = UDim2.new(0, 20, 0, 20)
+    chk.Position = UDim2.new(0, 12, 0.5, -10)
+    chk.BackgroundColor3 = item.Enabled and Theme.Green or Theme.Input
+    chk.Text = item.Enabled and "✓" or ""
+    chk.TextColor3 = Color3.fromRGB(10, 22, 16)
+    chk.Font = Enum.Font.GothamBlack
+    chk.TextSize = 12
+    chk.AutoButtonColor = false
+    Instance.new("UICorner", chk).CornerRadius = UDim.new(0, 6)
+    local chkStroke = Instance.new("UIStroke", chk)
+    chkStroke.Color = item.Enabled and Theme.Green or Theme.Stroke
+
+    chk.MouseButton1Click:Connect(function()
+        item.Enabled = not item.Enabled
+        chk.Text = item.Enabled and "✓" or ""
+        Tween(chk, { BackgroundColor3 = item.Enabled and Theme.Green or Theme.Input }, 0.14)
+        Tween(chkStroke, { Color = item.Enabled and Theme.Green or Theme.Stroke }, 0.14)
+        SaveBossConfig()
+    end)
+
+    local nameLbl = Instance.new("TextLabel", card)
+    nameLbl.Size = UDim2.new(0.56, 0, 0, 18)
+    nameLbl.Position = UDim2.new(0, 40, 0, 7)
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Text = item.Name
+    nameLbl.TextColor3 = Theme.Text
+    nameLbl.Font = Enum.Font.GothamBold
+    nameLbl.TextSize = 12
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local priceLbl = Instance.new("TextLabel", card)
+    priceLbl.Size = UDim2.new(0.56, 0, 0, 14)
+    priceLbl.Position = UDim2.new(0, 40, 0, 26)
+    priceLbl.BackgroundTransparency = 1
+    priceLbl.Text = "🍬 " .. item.Price
+    priceLbl.TextColor3 = Theme.SubText
+    priceLbl.Font = Enum.Font.GothamMedium
+    priceLbl.TextSize = 10
+    priceLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    local stBadge, stLbl = CreatePillBadge(card, "เช็ค...", Theme.MutedBg, Theme.SubText)
+    stBadge.AnchorPoint = Vector2.new(1, 0.5)
+    stBadge.Position = UDim2.new(1, -10, 0.5, 0)
+
+    shopStatusLabels[item.Id] = { badge = stBadge, label = stLbl }
+end
+
+-- ==========================================
+-- ⚙️ TAB 3: MISC & AUTO SELL
+-- ==========================================
+local MiscPage = Pages.misc
+
+CreateSectionHeader(MiscPage, "Movement")
+
+local wsCard = Instance.new("Frame", MiscPage)
+wsCard.Size = UDim2.new(1, -24, 0, 54)
+wsCard.BackgroundColor3 = Theme.Card
+wsCard.LayoutOrder = NextOrder()
+Instance.new("UICorner", wsCard).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", wsCard).Color = Theme.Stroke
+
+local wsTitle = Instance.new("TextLabel", wsCard)
+wsTitle.Size = UDim2.new(0.5, 0, 0, 18)
+wsTitle.Position = UDim2.new(0, 12, 0, 9)
+wsTitle.BackgroundTransparency = 1
+wsTitle.Text = "Loop WalkSpeed"
+wsTitle.TextColor3 = Theme.Text
+wsTitle.Font = Enum.Font.GothamBold
+wsTitle.TextSize = 12
+wsTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+local wsSub = Instance.new("TextLabel", wsCard)
+wsSub.Size = UDim2.new(0.5, 0, 0, 14)
+wsSub.Position = UDim2.new(0, 12, 0, 29)
+wsSub.BackgroundTransparency = 1
+wsSub.Text = "ล็อคความเร็ววิ่ง (1 - 500)"
+wsSub.TextColor3 = Theme.SubText
+wsSub.Font = Enum.Font.GothamMedium
+wsSub.TextSize = 10
+wsSub.TextXAlignment = Enum.TextXAlignment.Left
+
+local wsBox = CreateMiniInput(wsCard, _G.WalkSpeedValue, 58, function(box)
+    local num = tonumber(box.Text)
+    if num then
+        _G.WalkSpeedValue = math.clamp(math.floor(num), 1, 500)
+        box.Text = tostring(_G.WalkSpeedValue)
+        SaveBossConfig()
+    else
+        box.Text = tostring(_G.WalkSpeedValue)
+    end
+end)
+wsBox.Position = UDim2.new(1, -118, 0.5, -11)
+wsBox.TextColor3 = Theme.Accent
+
+local wsSwitch, _ = CreateSwitch(wsCard, _G.LoopWalkSpeed, function(val)
+    _G.LoopWalkSpeed = val
+    if not val then
+        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = 16 end
+    end
+    SaveBossConfig()
+end)
+wsSwitch.Position = UDim2.new(1, -52, 0.5, -11)
+
+CreateSectionHeader(MiscPage, "Auto Sell")
+CreateToggleCard(MiscPage, "Auto Sell: Astral Starlion", "ขายสัตว์เลี้ยง Astral Starlion อัตโนมัติ", "AutoSellPet", true)
+CreateToggleCard(MiscPage, "Auto Sell: CelestialBenchPress", "ขายสกินเครื่องเล่นแบบยิงรัวอัตโนมัติ", "AutoSellSkin", true)
+
+local hintLbl = Instance.new("TextLabel", MiscPage)
+hintLbl.Size = UDim2.new(1, -28, 0, 24)
+hintLbl.BackgroundTransparency = 1
+hintLbl.Text = "กดโลโก้ ❄️ เพื่อพับ • กด LeftControl เพื่อซ่อน/แสดง"
+hintLbl.TextColor3 = Theme.SubText
+hintLbl.Font = Enum.Font.GothamMedium
+hintLbl.TextSize = 10
+hintLbl.LayoutOrder = NextOrder()
+
+-- ==========================================
+-- ⚙️ CORE LOGIC (SHOP, SELL & BOSS)
+-- ==========================================
+local currentTargetBoss, currentBossRoot = nil, nil
+local currentlyFighting = false
+
+local evTarget, evRoot, evConfig = nil, nil, nil
+local evDying = false
+local isDoingPostKill = false
+local postKillPos = Vector3.new(-20324, 590, -16569)
+local postKillCFrame = CFrame.new(postKillPos)
+
+-- Shop Stock Watcher & Auto Buy
+task.spawn(function()
+    while isScriptAlive and task.wait(0.5) do
+        local shopGui = PlayerGui:FindFirstChild("christmasShopGui")
+        local upgrades = shopGui and shopGui:FindFirstChild("Upgrades")
+        if upgrades then
+            local elements = upgrades:FindFirstChild("Elements")
+            local titleBar = elements and elements:FindFirstChild("TitleBar")
+            local timerLbl = titleBar and titleBar:FindFirstChild("RestockTimer")
+            if timerLbl and timerLbl:IsA("TextLabel") then
+                uiRestockTimer.Text = timerLbl.Text
+            end
+
+            local rows = upgrades:FindFirstChild("Rows")
+            if rows then
+                for _, item in ipairs(_G.ShopItemList) do
+                    local row = rows:FindFirstChild(item.Id)
+                    local stObj = shopStatusLabels[item.Id]
+                    if row and stObj then
+                        local btnLbl = row:FindFirstChild("ButtonLabel", true)
+                        local statusTextObj = row:FindFirstChild("Status", true)
+                        local btnText = btnLbl and string.upper(btnLbl.Text) or ""
+                        local stText = statusTextObj and string.upper(statusTextObj.Text) or ""
+
+                        if btnText == "BUY" then
+                            stObj.label.Text = "มีของ!"
+                            stObj.label.TextColor3 = Theme.Green
+                            stObj.badge.BackgroundColor3 = Theme.GreenBg
+
+                            if _G.AutoBuyShop and item.Enabled and christmasShopRemote then
+                                task.spawn(function()
+                                    pcall(function() christmasShopRemote:InvokeServer(item.Id) end)
+                                end)
+                            end
+                        elseif string.find(stText, "BOUGHT") or btnText == "BOUGHT" or btnText == "OWNED" then
+                            stObj.label.Text = "ซื้อแล้ว"
+                            stObj.label.TextColor3 = Theme.Accent
+                            stObj.badge.BackgroundColor3 = Theme.BlueBg
+                        else
+                            stObj.label.Text = "หมด"
+                            stObj.label.TextColor3 = Theme.Red
+                            stObj.badge.BackgroundColor3 = Theme.RedBg
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- Auto Sell Pet: Astral Starlion
+task.spawn(function()
+    local petsFolder = LocalPlayer:WaitForChild("petsFolder", 15)
+    while isScriptAlive do
+        if _G.AutoSellPet and petsFolder then
+            pcall(function()
+                for _, v in ipairs(petsFolder:GetDescendants()) do
+                    if not (_G.AutoSellPet and isScriptAlive) then break end
+                    if v:IsA("StringValue") and v.Name == "Astral Starlion" then
+                        sellPetEvent:FireServer("sellPet", v)
+                        task.wait(0.05)
+                    end
+                end
+            end)
+            task.wait(0.5)
+        else
+            task.wait(0.5)
+        end
+    end
+end)
+
+-- Fast Auto Sell Skin: CelestialBenchPress
+task.spawn(function()
+    while isScriptAlive do
+        if _G.AutoSellSkin then
+            task.spawn(function()
+                pcall(function() machineSkinRemote:InvokeServer("sell", "CelestialBenchPress") end)
+            end)
+            task.wait(0.05)
+        else
+            task.wait(0.5)
+        end
+    end
+end)
+
+-- North Star Titan 10s Post-Kill
+local function doNorthStarPostKill()
+    if isDoingPostKill then return end
+    isDoingPostKill = true
+    evTarget, evRoot, evConfig, evDying = nil, nil, nil, false
+
+    task.spawn(function()
+        local startTick = tick()
+        while isScriptAlive and tick() - startTick < 10 and _G.AutoEventBoss do
+            pcall(function()
+                VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+                task.wait(0.05)
+                VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+            end)
+            task.wait(0.05)
+        end
+        pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+        isDoingPostKill = false
+    end)
+end
+
+local function getEventBossHealth(model)
+    local stats = model:FindFirstChild("stats")
+    if stats and stats:FindFirstChild("Health") then
+        local ch = stats.Health.Value
+        local mh = stats:FindFirstChild("MaxHealth") and stats.MaxHealth.Value or ch
+        return ch, FormatNumber(ch) .. "/" .. FormatNumber(mh)
+    end
+
+    local ui = model:FindFirstChildWhichIsA("BillboardGui", true)
+    if ui then
+        for _, desc in ipairs(ui:GetDescendants()) do
+            if desc:IsA("TextLabel") and string.find(desc.Text, "/") and desc.Name ~= "BossName" then
+                local part1 = string.split(desc.Text, "/")[1]
+                local numStr = string.match(part1, "[%d%.]+")
+                local val = tonumber(numStr) or 0
+                if string.find(part1, "K") then val = val * 1000 end
+                if string.find(part1, "M") then val = val * 1000000 end
+                if string.find(part1, "B") then val = val * 1000000000 end
+                return val, desc.Text
+            end
+        end
+    end
+
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if hum then
+        return hum.Health, FormatNumber(hum.Health) .. "/" .. FormatNumber(hum.MaxHealth)
+    end
+    return 0, nil
+end
+
+local function GetBossColorHex(name)
+    local lowerName = string.lower(name)
+    if string.find(lowerName, "rainbow") then return nil, true
+    elseif string.find(lowerName, "mythic") then return "#ff5566", false
+    elseif string.find(lowerName, "legend") then return "#ffd666", false
+    elseif string.find(lowerName, "epic") then return "#c266ff", false
+    elseif string.find(lowerName, "rare") then return "#56b6ff", false
+    elseif string.find(lowerName, "common") then return "#b0b8cc", false
+    end
+    return "#b0b8cc", false
+end
+
+-- Live Boss HP Updater
+task.spawn(function()
+    while isScriptAlive and task.wait(0.5) do
+        for bossName, data in pairs(bossStatusLabels) do
+            local bossModel = workspace:FindFirstChild(bossName)
+            if bossModel then
+                local hpVal, hpText = getEventBossHealth(bossModel)
+                if hpText and hpVal > 0 then
+                    data.label.Text = hpText
+                    data.label.TextColor3 = data.color
+                    data.badge.BackgroundColor3 = Theme.GreenBg
+                else
+                    data.label.Text = "รอเกิด"
+                    data.label.TextColor3 = Theme.SubText
+                    data.badge.BackgroundColor3 = Theme.MutedBg
+                end
+            else
+                data.label.Text = "รอเกิด"
+                data.label.TextColor3 = Theme.SubText
+                data.badge.BackgroundColor3 = Theme.MutedBg
+            end
+        end
+
+        local normalBoss = currentTargetBoss
+        if normalBoss and normalBoss.Parent then
+            local displayName = workspace:GetAttribute("BossDisplayName") or normalBoss.Name
+            local stats = normalBoss:FindFirstChild("stats")
+            local healthNode = stats and stats:FindFirstChild("Health")
+            local maxHealthNode = stats and stats:FindFirstChild("MaxHealth")
+            local hum = normalBoss:FindFirstChildOfClass("Humanoid")
+
+            local ch = (healthNode and healthNode.Value) or workspace:GetAttribute("BossHealth") or (hum and hum.Health) or 0
+            local mh = (maxHealthNode and maxHealthNode.Value) or workspace:GetAttribute("BossMaxHealth") or (hum and hum.MaxHealth) or 0
+
+            local hexColor, isRainbow = GetBossColorHex(displayName)
+            if isRainbow then
+                uiBossNormalName.Text = "บอสที่เกิด : " .. displayName
+                local grad = uiBossNormalName:FindFirstChild("RainbowGradient")
+                if not grad then
+                    grad = Instance.new("UIGradient", uiBossNormalName)
+                    grad.Name = "RainbowGradient"
+                    grad.Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+                        ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 127, 0)),
+                        ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 255, 0)),
+                        ColorSequenceKeypoint.new(0.6, Color3.fromRGB(0, 255, 0)),
+                        ColorSequenceKeypoint.new(0.8, Color3.fromRGB(0, 0, 255)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(148, 0, 211))
+                    })
+                end
+                grad.Enabled = true
+                uiBossNormalName.TextColor3 = Color3.new(1, 1, 1)
+            else
+                local grad = uiBossNormalName:FindFirstChild("RainbowGradient")
+                if grad then grad.Enabled = false end
+                uiBossNormalName.Text = string.format('บอสที่เกิด : <font color="%s">%s</font>', hexColor, displayName)
+                uiBossNormalName.TextColor3 = Theme.Text
+            end
+            uiBossNormalHp.Text = "HP : " .. FormatNumber(ch) .. " / " .. FormatNumber(mh)
+        else
+            local grad = uiBossNormalName:FindFirstChild("RainbowGradient")
+            if grad then grad.Enabled = false end
+            uiBossNormalName.Text = 'บอสที่เกิด : <font color="#8a94ac">ไม่มี</font>'
+            uiBossNormalName.TextColor3 = Theme.Text
+            uiBossNormalHp.Text = "HP : 0 / 0"
+        end
+    end
+end)
+
+local function getEventBossTarget()
+    if isDoingPostKill then return nil, nil end
+    if evConfig and not evConfig.Enabled then evTarget, evRoot, evConfig, evDying = nil, nil, nil, false end
+    if evDying then
+        if evTarget and evTarget.Parent == workspace then return evTarget, evRoot else return nil, nil end
+    end
+
+    if evTarget then
+        if evTarget.Parent ~= workspace then
+            if evTarget.Name == "North Star Titan" then doNorthStarPostKill(); return nil, nil
+            else evTarget, evRoot, evConfig = nil, nil, nil end
+        else
+            local hpVal = getEventBossHealth(evTarget)
+            if hpVal <= 0 and not evDying then
+                if evTarget.Name == "North Star Titan" then doNorthStarPostKill(); return nil, nil
+                else
+                    evDying = true
+                    task.delay(1.5, function() evDying = false; evTarget = nil; evRoot = nil; evConfig = nil end)
+                end
+            end
+            return evTarget, evRoot
+        end
+    end
+
+    for _, bossData in ipairs(_G.EventBossList) do
+        if bossData.Enabled then
+            local boss = workspace:FindFirstChild(bossData.Name)
+            if boss and getEventBossHealth(boss) > 0 then
+                evTarget = boss
+                evConfig = bossData
+                evRoot = boss:FindFirstChild("HumanoidRootPart") or boss.PrimaryPart or boss:FindFirstChild("Torso") or boss:FindFirstChild("BossDamageHitbox")
+                return evTarget, evRoot
+            end
+        end
+    end
+    return nil, nil
+end
+
+local lastFullScan = 0
+local function getAliveBoss()
+    local function checkIsBoss(model)
+        local hum = model:FindFirstChildOfClass("Humanoid")
+        local root = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart or model:FindFirstChild("BossDamageHitbox")
+        if root then
+            local hNode = model:FindFirstChild("stats") and model.stats:FindFirstChild("Health")
+            local ch = (hNode and hNode.Value) or workspace:GetAttribute("BossHealth") or (hum and hum.Health)
+            if ch and ch > 0 then return true, root end
+        end
+        return false, nil
+    end
+
+    if currentTargetBoss and currentBossRoot and currentTargetBoss:IsDescendantOf(workspace) then
+        local isValid, root = checkIsBoss(currentTargetBoss)
+        if isValid then return currentTargetBoss, root end
+    end
+
+    for _, candidate in ipairs(CollectionService:GetTagged("BossEventBoss")) do
+        if candidate:IsA("Model") and candidate:IsDescendantOf(workspace) then
+            local isValid, root = checkIsBoss(candidate)
+            if isValid then return candidate, root end
+        end
+    end
+
+    if tick() - lastFullScan >= 1 then
+        lastFullScan = tick()
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("Model") and (obj.Name == "Boss" or string.match(obj.Name, "^Boss%d+$")) then
+                local isValid, root = checkIsBoss(obj)
+                if isValid then return obj, root end
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function doChestCollect()
+    task.spawn(function()
+        local timeout = 8; local elapsed = 0; local chestFoundAtLeastOnce = false
+        while isScriptAlive and elapsed < timeout do
+            local chest = nil
+            for _, c in ipairs(CollectionService:GetTagged("BossEventChest")) do
+                if c:IsDescendantOf(workspace) then chest = c; break end
+            end
+            if not chest then chest = workspace:FindFirstChild("BossChest", true) end
+
+            local hasChest = false
+            if chest then
+                local prompt = chest:FindFirstChild("bossChestPrompt", true)
+                local part = prompt and prompt.Parent or (chest:IsA("Model") and chest.PrimaryPart) or chest
+                if part and part:IsA("BasePart") then
+                    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    if hrp then
+                        hrp.CFrame = CFrame.new(part.Position + Vector3.new(0, 7, 0))
+                        hrp.Velocity = Vector3.new(0, 0, 0); hrp.RotVelocity = Vector3.new(0, 0, 0)
+                        if prompt and fireproximityprompt then pcall(function() fireproximityprompt(prompt) end)
+                        else pcall(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game) end) end
+                        hasChest = true
+                    end
+                end
+            end
+            if hasChest then chestFoundAtLeastOnce = true
+            elseif chestFoundAtLeastOnce then pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game) end); break end
+            task.wait(0.1); elapsed = elapsed + 0.1
+        end
+        pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+    end)
+end
+
+local function doAdvancedFakeTouch(bossModel, rootPart)
+    task.spawn(function()
+        pcall(function()
+            if not bossModel then return end
+            local targetPart = bossModel:FindFirstChild("HumanoidRootPart") or bossModel:FindFirstChild("BossDamageHitbox") or rootPart
+            if not targetPart then return end
+
+            local myChar = LocalPlayer.Character
+            if not myChar then return end
+
+            local punchTool = LocalPlayer.Backpack:FindFirstChild("Punch") or myChar:FindFirstChild("Punch")
+            if punchTool then
+                punchTool.Parent = myChar
+                if punchTool:FindFirstChild("attackTime") then punchTool.attackTime.Value = 0.01 end
+                punchTool:Activate()
+            end
+
+            if muscleEvent then
+                muscleEvent:FireServer("punch", "rightHand")
+                muscleEvent:FireServer("punch", "leftHand")
+            end
+
+            if firetouchinterest then
+                local myArm = myChar:FindFirstChild("RightHand") or myChar:FindFirstChild("Right Arm")
+                if myArm and myArm:IsDescendantOf(workspace) then
+                    firetouchinterest(targetPart, myArm, 0)
+                    task.wait(0.01)
+                    firetouchinterest(targetPart, myArm, 1)
+                end
+            end
+        end)
+    end)
+end
+
+table.insert(connections, RunService.Stepped:Connect(function()
+    if not isScriptAlive then return end
+    local myChar = LocalPlayer.Character
+    local hrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local hum = myChar and myChar:FindFirstChild("Humanoid")
+    if not (hrp and hum and hum.Health > 0) then return end
+
+    if _G.LoopWalkSpeed then
+        hum.WalkSpeed = math.clamp(tonumber(_G.WalkSpeedValue) or 16, 1, 500)
+    end
+
+    if isDoingPostKill and _G.AutoEventBoss then
+        hrp.CFrame = postKillCFrame
+        hrp.Velocity = Vector3.new(0, 0, 0)
+        hrp.RotVelocity = Vector3.new(0, 0, 0)
+        return
+    end
+
+    local targetRoot = nil
+    local dist = 1
+    local heightOffset = 50
+
+    if _G.AutoEventBoss and evRoot and evRoot:IsDescendantOf(workspace) and evConfig and evConfig.Enabled then
+        targetRoot = evRoot
+        dist = tonumber(evConfig.Distance) or 1
+        heightOffset = tonumber(evConfig.Height) or 50
+    elseif _G.AutoBoss and currentBossRoot and currentBossRoot:IsDescendantOf(workspace) then
+        targetRoot = currentBossRoot
+    end
+
+    if targetRoot then
+        local backPos = (targetRoot.CFrame * CFrame.new(0, 0, dist)).Position
+        local targetY = targetRoot.Position.Y + heightOffset
+        local finalPos = Vector3.new(backPos.X, targetY, backPos.Z)
+        local lookAtPos = Vector3.new(targetRoot.Position.X, targetY, targetRoot.Position.Z)
+
+        hrp.CFrame = CFrame.new(finalPos, lookAtPos)
+        hrp.Velocity = Vector3.new(0, 0, 0); hrp.RotVelocity = Vector3.new(0, 0, 0)
+    end
+end))
+
+table.insert(connections, RunService.RenderStepped:Connect(function()
+    if isScriptAlive and isDoingPostKill and _G.AutoEventBoss then
+        local cam = workspace.CurrentCamera
+        if cam then
+            cam.CFrame = CFrame.new(postKillPos + Vector3.new(0, 5, 0)) * CFrame.Angles(math.rad(-89), 0, 0)
+        end
+    end
+end))
+
+task.spawn(function()
+    while isScriptAlive do
+        local myChar = LocalPlayer.Character
+        local myHum = myChar and myChar:FindFirstChild("Humanoid")
+        if not myChar or not myHum or myHum.Health <= 0 then
+            LocalPlayer.CharacterAdded:Wait()
+            task.wait(1.5)
+            continue
+        end
+
+        if _G.AutoEventBoss then
+            if not isDoingPostKill then
+                local boss, root = getEventBossTarget()
+                if boss and root then doAdvancedFakeTouch(boss, root) end
+            end
+        elseif _G.AutoBoss then
+            local boss, root = getAliveBoss()
+            if boss and root then
+                if not currentlyFighting then currentlyFighting = true; currentTargetBoss = boss; currentBossRoot = root end
+                doAdvancedFakeTouch(boss, root)
+            else
+                if currentlyFighting then currentlyFighting = false; currentTargetBoss = nil; currentBossRoot = nil; doChestCollect() end
+            end
+        end
+        task.wait(0.05)
+    end
+end)
