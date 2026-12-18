@@ -12,6 +12,11 @@ local CollectionService = game:GetService("CollectionService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local VirtualUser = game:GetService("VirtualUser")
 
+-- หยุดสคริปต์ตัวเก่า (ถ้ารันซ้ำ) ไม่ให้ลูปเก่าแย่งวาร์ปกับตัวใหม่
+if _G.WinterHubCleanup then pcall(_G.WinterHubCleanup) end
+
+local function Log(...) print("[WinterHub]", ...) end
+
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:FindFirstChild("PlayerGui") or CoreGui
 
@@ -36,6 +41,8 @@ _G.IsCollapsed = false
 _G.LoopWalkSpeed = false
 _G.WalkSpeedValue = 16
 _G.AutoSellPet = false
+_G.AutoSellStag = false
+_G.AutoSellParade = false
 _G.AutoSellSkin = false
 _G.AutoBuyShop = false
 
@@ -74,8 +81,9 @@ local function SaveBossConfig()
                 LoopWalkSpeed = _G.LoopWalkSpeed,
                 WalkSpeedValue = _G.WalkSpeedValue,
                 AutoSellPet = _G.AutoSellPet,
-                AutoSellSkin = _G.AutoSellSkin,
-                AutoBuyShop = _G.AutoBuyShop
+                AutoSellStag = _G.AutoSellStag,
+                AutoSellParade = _G.AutoSellParade,
+                AutoSellSkin = _G.AutoSellSkin
             }
             writefile(ConfigFile, HttpService:JSONEncode(toSave))
         end)
@@ -105,8 +113,9 @@ local function LoadBossConfig()
                     _G.WalkSpeedValue = math.clamp(tonumber(r._Settings.WalkSpeedValue) or 16, 1, 500)
                 end
                 if r._Settings.AutoSellPet ~= nil then _G.AutoSellPet = r._Settings.AutoSellPet end
+                if r._Settings.AutoSellStag ~= nil then _G.AutoSellStag = r._Settings.AutoSellStag end
+                if r._Settings.AutoSellParade ~= nil then _G.AutoSellParade = r._Settings.AutoSellParade end
                 if r._Settings.AutoSellSkin ~= nil then _G.AutoSellSkin = r._Settings.AutoSellSkin end
-                if r._Settings.AutoBuyShop ~= nil then _G.AutoBuyShop = r._Settings.AutoBuyShop end
             end
         end
     end
@@ -168,6 +177,13 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 local connections = {}
 local isScriptAlive = true
+
+_G.WinterHubCleanup = function()
+    isScriptAlive = false
+    for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+    table.clear(connections)
+    pcall(function() ScreenGui:Destroy() end)
+end
 
 table.insert(connections, LocalPlayer.Idled:Connect(function()
     VirtualUser:CaptureController()
@@ -575,7 +591,7 @@ uiBossNormalHp.TextSize = 11
 uiBossNormalHp.TextXAlignment = Enum.TextXAlignment.Left
 
 CreateSectionHeader(BossPage, "Winter Event Bosses")
-CreateToggleCard(BossPage, "ตีบอสอีเวนต์อัตโนมัติ", "ไล่ตีตามตัวที่เปิดไว้ • หลังฆ่า North Star กด E 10 วิ", "AutoEventBoss")
+CreateToggleCard(BossPage, "ตีบอสอีเวนต์อัตโนมัติ", "ไล่ตีตามตัวที่เปิดไว้ • หลังฆ่า North/Peppermint กด E 10 วิ", "AutoEventBoss")
 
 local bossStatusLabels = {}
 for _, bossData in ipairs(_G.EventBossList) do
@@ -690,7 +706,7 @@ local timerBadge, uiRestockTimer = CreatePillBadge(timerCard, "กำลัง�
 timerBadge.AnchorPoint = Vector2.new(1, 0.5)
 timerBadge.Position = UDim2.new(1, -10, 0.5, 0)
 
-CreateToggleCard(ShopPage, "ซื้อของทางไกลอัตโนมัติ", "ซื้อทันทีเมื่อไอเทมที่ติ๊กไว้มีของในร้าน", "AutoBuyShop", true)
+CreateToggleCard(ShopPage, "ซื้อของทางไกลอัตโนมัติ", "ซื้อทันทีเมื่อไอเทมที่ติ๊กไว้มีของในร้าน", "AutoBuyShop")
 CreateSectionHeader(ShopPage, "รายการสินค้า (8 ชิ้น)")
 
 local shopStatusLabels = {}
@@ -810,6 +826,8 @@ wsSwitch.Position = UDim2.new(1, -52, 0.5, -11)
 
 CreateSectionHeader(MiscPage, "Auto Sell")
 CreateToggleCard(MiscPage, "Auto Sell: Astral Starlion", "ขายสัตว์เลี้ยง Astral Starlion อัตโนมัติ", "AutoSellPet", true)
+CreateToggleCard(MiscPage, "Auto Sell: Wind-Up Stag", "ขายสัตว์เลี้ยง Wind-Up Stag อัตโนมัติ", "AutoSellStag", true)
+CreateToggleCard(MiscPage, "Auto Sell: Peppermint Parade", "ขายออร่า Peppermint Parade อัตโนมัติ", "AutoSellParade", true)
 CreateToggleCard(MiscPage, "Auto Sell: CelestialBenchPress", "ขายสกินเครื่องเล่นแบบยิงรัวอัตโนมัติ", "AutoSellSkin", true)
 
 local hintLbl = Instance.new("TextLabel", MiscPage)
@@ -829,8 +847,26 @@ local currentlyFighting = false
 
 local evTarget, evRoot, evConfig = nil, nil, nil
 local evDying = false
+local evLastHp = nil
 local isDoingPostKill = false
-local postKillPos = Vector3.new(-20324, 590, -16569)
+-- บอสที่ต้องวาร์ปไปเปิดกล่อง (กด E 10 วิ) หลังฆ่า : ชื่อบอส = ตำแหน่ง
+local PostKillPositions = {
+    ["North Star Titan"] = Vector3.new(-20324, 590, -16569),
+    ["Peppermint Commander"] = Vector3.new(-19524, 444, -17618),
+}
+-- เทียบชื่อแบบไม่สนตัวพิมพ์เล็ก/ใหญ่ และช่องว่าง (เช่น "PeppermintCommander" ก็ใช้ได้)
+local function NormalizeName(name)
+    return string.lower(string.gsub(tostring(name), "%s+", ""))
+end
+local function GetPostKillPos(bossName)
+    local key = NormalizeName(bossName)
+    for name, pos in pairs(PostKillPositions) do
+        if NormalizeName(name) == key then return pos end
+    end
+    return nil
+end
+
+local postKillPos = PostKillPositions["North Star Titan"]
 local postKillCFrame = CFrame.new(postKillPos)
 
 -- Shop Stock Watcher & Auto Buy
@@ -883,24 +919,63 @@ task.spawn(function()
     end
 end)
 
--- Auto Sell Pet: Astral Starlion
+-- Auto Sell Pet / Aura : ชื่อไอเทม = ตัวแปรเปิดปิด (เทียบชื่อไม่สนตัวพิมพ์ ช่องว่าง และขีด)
+local SellList = {
+    { Name = "Astral Starlion", Global = "AutoSellPet" },
+    { Name = "Wind-Up Stag", Global = "AutoSellStag" },
+}
+local function SellKey(name)
+    return string.lower((string.gsub(tostring(name), "[^%w]", "")))
+end
+
 task.spawn(function()
     local petsFolder = LocalPlayer:WaitForChild("petsFolder", 15)
     while isScriptAlive do
-        if _G.AutoSellPet and petsFolder then
+        local active = {}
+        local anyOn = false
+        for _, s in ipairs(SellList) do
+            if _G[s.Global] then active[SellKey(s.Name)] = s.Global; anyOn = true end
+        end
+
+        if anyOn and petsFolder then
             pcall(function()
                 for _, v in ipairs(petsFolder:GetDescendants()) do
-                    if not (_G.AutoSellPet and isScriptAlive) then break end
-                    if v:IsA("StringValue") and v.Name == "Astral Starlion" then
+                    if not isScriptAlive then break end
+                    local g = v:IsA("StringValue") and active[SellKey(v.Name)]
+                    if g and _G[g] then
                         sellPetEvent:FireServer("sellPet", v)
                         task.wait(0.05)
                     end
                 end
             end)
-            task.wait(0.5)
-        else
-            task.wait(0.5)
         end
+        task.wait(0.5)
+    end
+end)
+
+-- Auto Sell Aura: Peppermint Parade (ออร่าเป็น ParticleEmitter ที่อยู่ใน nil ขายผ่าน sellPowerUpEvent)
+task.spawn(function()
+    local sellPowerUpEvent = rEvents:WaitForChild("sellPowerUpEvent", 15)
+    local soldAura = setmetatable({}, { __mode = "k" }) -- กันยิงขายตัวเดิมซ้ำ
+    local warned = false
+    while isScriptAlive do
+        if _G.AutoSellParade and sellPowerUpEvent then
+            if not getnilinstances then
+                if not warned then Log("executor นี้ไม่มี getnilinstances ขายออร่าไม่ได้"); warned = true end
+            else
+                pcall(function()
+                    for _, v in ipairs(getnilinstances()) do
+                        if not (_G.AutoSellParade and isScriptAlive) then break end
+                        if v.ClassName == "ParticleEmitter" and v.Name == "Peppermint Parade" and not soldAura[v] then
+                            soldAura[v] = true
+                            sellPowerUpEvent:FireServer("sellPowerUp", v)
+                            task.wait(0.05)
+                        end
+                    end
+                end)
+            end
+        end
+        task.wait(0.5)
     end
 end)
 
@@ -918,9 +993,14 @@ task.spawn(function()
     end
 end)
 
--- North Star Titan 10s Post-Kill
-local function doNorthStarPostKill()
+-- Post-Kill 10s (North Star Titan / Peppermint Commander)
+local function doPostKill(bossName)
     if isDoingPostKill then return end
+    local pos = GetPostKillPos(bossName)
+    if not pos then return end
+    Log("ฆ่า", bossName, "แล้ว -> วาร์ปไปเปิดกล่องที่", pos)
+    postKillPos = pos
+    postKillCFrame = CFrame.new(pos)
     isDoingPostKill = true
     evTarget, evRoot, evConfig, evDying = nil, nil, nil, false
 
@@ -1059,13 +1139,18 @@ local function getEventBossTarget()
 
     if evTarget then
         if evTarget.Parent ~= workspace then
-            if evTarget.Name == "North Star Titan" then doNorthStarPostKill(); return nil, nil
-            else evTarget, evRoot, evConfig = nil, nil, nil end
+            if GetPostKillPos(evTarget.Name) then doPostKill(evTarget.Name); return nil, nil
+            else Log("บอสหายไป:", evTarget.Name); evTarget, evRoot, evConfig = nil, nil, nil end
         else
             local hpVal = getEventBossHealth(evTarget)
-            if hpVal <= 0 and not evDying then
-                if evTarget.Name == "North Star Titan" then doNorthStarPostKill(); return nil, nil
+            -- บอสบางตัวไม่ถูกลบออก แต่เกิดใหม่ที่เดิม HP เด้งกลับเต็มโดยไม่เคยโชว์ 0
+            local respawned = evLastHp and evLastHp > 0 and hpVal > evLastHp * 1.5
+            if respawned then Log("HP เด้งกลับ:", evTarget.Name, evLastHp, "->", hpVal, "(นับว่าตายแล้ว)") end
+            evLastHp = hpVal
+            if (hpVal <= 0 or respawned) and not evDying then
+                if GetPostKillPos(evTarget.Name) then doPostKill(evTarget.Name); return nil, nil
                 else
+                    Log("บอสตาย (ไม่มีจุดเปิดกล่อง):", evTarget.Name)
                     evDying = true
                     task.delay(1.5, function() evDying = false; evTarget = nil; evRoot = nil; evConfig = nil end)
                 end
@@ -1080,7 +1165,9 @@ local function getEventBossTarget()
             if boss and getEventBossHealth(boss) > 0 then
                 evTarget = boss
                 evConfig = bossData
+                evLastHp = nil
                 evRoot = boss:FindFirstChild("HumanoidRootPart") or boss.PrimaryPart or boss:FindFirstChild("Torso") or boss:FindFirstChild("BossDamageHitbox")
+                Log("เป้าหมายใหม่:", boss.Name, "| root:", evRoot and evRoot.Name or "ไม่เจอ", "| มีจุดเปิดกล่อง:", GetPostKillPos(boss.Name) ~= nil)
                 return evTarget, evRoot
             end
         end
