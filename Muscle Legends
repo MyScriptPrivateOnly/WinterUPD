@@ -40,11 +40,22 @@ _G.AutoEventBoss = false
 _G.IsCollapsed = false
 _G.LoopWalkSpeed = false
 _G.WalkSpeedValue = 16
-_G.AutoSellPet = false
-_G.AutoSellStag = false
-_G.AutoSellParade = false
-_G.AutoSellSkin = false
 _G.AutoBuyShop = false
+
+-- 💰 รายการของขายอัตโนมัติ (เพิ่มของใหม่ได้ที่นี่ที่เดียว)
+-- Type: "pet" = สัตว์เลี้ยง (petsFolder), "aura" = ออร่า (powerUpsFolder), "skin" = สกินเครื่องเล่น
+-- ชื่อเทียบแบบไม่สนตัวพิมพ์เล็ก/ใหญ่ ช่องว่าง และขีด
+_G.SellItemList = {
+    { Key = "AutoSellPet",           Type = "pet",  Name = "Astral Starlion" },
+    { Key = "AutoSellStag",          Type = "pet",  Name = "Wind-Up Stag" },
+    { Key = "AutoSellMouse",         Type = "pet",  Name = "Marshmallow Mouse" },
+    { Key = "AutoSellParade",        Type = "aura", Name = "Peppermint Parade" },
+    { Key = "AutoSellSugarRush",     Type = "aura", Name = "Sugar Rush" },
+    { Key = "AutoSellSkin",          Type = "skin", Name = "CelestialBenchPress", Fast = true },
+    { Key = "AutoSellCookieDumbbell",Type = "skin", Name = "Cookie Crunch Dumbbell" },
+    { Key = "AutoSellToyTreadmill",  Type = "skin", Name = "Toy Soldier Treadmill" },
+}
+for _, s in ipairs(_G.SellItemList) do _G[s.Key] = false end
 
 local ConfigFile = "Zenith_WinterBossConfig.json"
 _G.EventBossList = {
@@ -79,12 +90,9 @@ local function SaveBossConfig()
             end
             toSave._Settings = {
                 LoopWalkSpeed = _G.LoopWalkSpeed,
-                WalkSpeedValue = _G.WalkSpeedValue,
-                AutoSellPet = _G.AutoSellPet,
-                AutoSellStag = _G.AutoSellStag,
-                AutoSellParade = _G.AutoSellParade,
-                AutoSellSkin = _G.AutoSellSkin
+                WalkSpeedValue = _G.WalkSpeedValue
             }
+            for _, s in ipairs(_G.SellItemList) do toSave._Settings[s.Key] = _G[s.Key] end
             writefile(ConfigFile, HttpService:JSONEncode(toSave))
         end)
     end
@@ -112,10 +120,9 @@ local function LoadBossConfig()
                 if r._Settings.WalkSpeedValue ~= nil then
                     _G.WalkSpeedValue = math.clamp(tonumber(r._Settings.WalkSpeedValue) or 16, 1, 500)
                 end
-                if r._Settings.AutoSellPet ~= nil then _G.AutoSellPet = r._Settings.AutoSellPet end
-                if r._Settings.AutoSellStag ~= nil then _G.AutoSellStag = r._Settings.AutoSellStag end
-                if r._Settings.AutoSellParade ~= nil then _G.AutoSellParade = r._Settings.AutoSellParade end
-                if r._Settings.AutoSellSkin ~= nil then _G.AutoSellSkin = r._Settings.AutoSellSkin end
+                for _, s in ipairs(_G.SellItemList) do
+                    if r._Settings[s.Key] ~= nil then _G[s.Key] = r._Settings[s.Key] end
+                end
             end
         end
     end
@@ -591,7 +598,7 @@ uiBossNormalHp.TextSize = 11
 uiBossNormalHp.TextXAlignment = Enum.TextXAlignment.Left
 
 CreateSectionHeader(BossPage, "Winter Event Bosses")
-CreateToggleCard(BossPage, "ตีบอสอีเวนต์อัตโนมัติ", "ไล่ตีตามตัวที่เปิดไว้ • หลังฆ่า North/Peppermint กด E 10 วิ", "AutoEventBoss")
+CreateToggleCard(BossPage, "ตีบอสอีเวนต์อัตโนมัติ", "ไล่ตีตามตัวที่เปิดไว้ • หลังฆ่า North/Pepper/Cookie กด E 10 วิ", "AutoEventBoss")
 
 local bossStatusLabels = {}
 for _, bossData in ipairs(_G.EventBossList) do
@@ -824,11 +831,19 @@ local wsSwitch, _ = CreateSwitch(wsCard, _G.LoopWalkSpeed, function(val)
 end)
 wsSwitch.Position = UDim2.new(1, -52, 0.5, -11)
 
-CreateSectionHeader(MiscPage, "Auto Sell")
-CreateToggleCard(MiscPage, "Auto Sell: Astral Starlion", "ขายสัตว์เลี้ยง Astral Starlion อัตโนมัติ", "AutoSellPet", true)
-CreateToggleCard(MiscPage, "Auto Sell: Wind-Up Stag", "ขายสัตว์เลี้ยง Wind-Up Stag อัตโนมัติ", "AutoSellStag", true)
-CreateToggleCard(MiscPage, "Auto Sell: Peppermint Parade", "ขายออร่า Peppermint Parade อัตโนมัติ", "AutoSellParade", true)
-CreateToggleCard(MiscPage, "Auto Sell: CelestialBenchPress", "ขายสกินเครื่องเล่นแบบยิงรัวอัตโนมัติ", "AutoSellSkin", true)
+local sellSections = {
+    { Type = "pet",  Title = "Auto Sell : สัตว์เลี้ยง", Desc = "ขายสัตว์เลี้ยง %s อัตโนมัติ" },
+    { Type = "aura", Title = "Auto Sell : ออร่า",      Desc = "ขายออร่า %s อัตโนมัติ" },
+    { Type = "skin", Title = "Auto Sell : สกิน",       Desc = "ขายสกิน %s อัตโนมัติ" },
+}
+for _, sec in ipairs(sellSections) do
+    CreateSectionHeader(MiscPage, sec.Title)
+    for _, s in ipairs(_G.SellItemList) do
+        if s.Type == sec.Type then
+            CreateToggleCard(MiscPage, s.Name, string.format(sec.Desc, s.Name), s.Key, true)
+        end
+    end
+end
 
 local hintLbl = Instance.new("TextLabel", MiscPage)
 hintLbl.Size = UDim2.new(1, -28, 0, 24)
@@ -853,6 +868,7 @@ local isDoingPostKill = false
 local PostKillPositions = {
     ["North Star Titan"] = Vector3.new(-20324, 590, -16569),
     ["Peppermint Commander"] = Vector3.new(-19524, 444, -17618),
+    ["Cookie Crusher"] = Vector3.new(-19310, 303, -18226),
 }
 -- เทียบชื่อแบบไม่สนตัวพิมพ์เล็ก/ใหญ่ และช่องว่าง (เช่น "PeppermintCommander" ก็ใช้ได้)
 local function NormalizeName(name)
@@ -919,30 +935,40 @@ task.spawn(function()
     end
 end)
 
--- Auto Sell Pet / Aura : ชื่อไอเทม = ตัวแปรเปิดปิด (เทียบชื่อไม่สนตัวพิมพ์ ช่องว่าง และขีด)
-local SellList = {
-    { Name = "Astral Starlion", Global = "AutoSellPet" },
-    { Name = "Wind-Up Stag", Global = "AutoSellStag" },
-}
+-- ==========================================
+-- 💰 AUTO SELL (สัตว์เลี้ยง / ออร่า / สกิน) อ่านรายการจาก _G.SellItemList
+-- เทียบชื่อแบบไม่สนตัวพิมพ์เล็ก/ใหญ่ ช่องว่าง และขีด  เช่น "Sugar Rush" = "sugarRush" = "SUGAR-RUSH"
+-- ==========================================
 local function SellKey(name)
     return string.lower((string.gsub(tostring(name), "[^%w]", "")))
 end
 
+-- คืนตาราง { ชื่อที่ normalize แล้ว = Key } ของรายการที่เปิดอยู่ใน Type นั้น
+-- รับชื่อที่มีคำต่อท้ายด้วย เช่น "Sugar Rush Aura", "Cookie Crunch Dumbbell Skin"
+local function GetActive(typeName)
+    local active, anyOn = {}, false
+    for _, s in ipairs(_G.SellItemList) do
+        if s.Type == typeName and _G[s.Key] then
+            local k = SellKey(s.Name)
+            active[k] = s.Key
+            active[k .. typeName] = s.Key
+            anyOn = true
+        end
+    end
+    return active, anyOn
+end
+
+-- สัตว์เลี้ยง: StringValue ใน petsFolder -> sellPetEvent
 task.spawn(function()
     local petsFolder = LocalPlayer:WaitForChild("petsFolder", 15)
     while isScriptAlive do
-        local active = {}
-        local anyOn = false
-        for _, s in ipairs(SellList) do
-            if _G[s.Global] then active[SellKey(s.Name)] = s.Global; anyOn = true end
-        end
-
+        local active, anyOn = GetActive("pet")
         if anyOn and petsFolder then
             pcall(function()
                 for _, v in ipairs(petsFolder:GetDescendants()) do
                     if not isScriptAlive then break end
-                    local g = v:IsA("StringValue") and active[SellKey(v.Name)]
-                    if g and _G[g] then
+                    local key = v:IsA("StringValue") and active[SellKey(v.Name)]
+                    if key and _G[key] then
                         sellPetEvent:FireServer("sellPet", v)
                         task.wait(0.05)
                     end
@@ -953,47 +979,99 @@ task.spawn(function()
     end
 end)
 
--- Auto Sell Aura: Peppermint Parade (ออร่าเป็น ParticleEmitter ที่อยู่ใน nil ขายผ่าน sellPowerUpEvent)
+-- ออร่า: powerUpsFolder.<ความหายาก>.<ชื่อออร่า> -> sellPowerUpEvent
+-- จับเฉพาะชั้นไอเทม (ลูกของ powerUpsFolder หรือลูกของโฟลเดอร์ความหายาก) ไม่จำกัดชนิด
+-- (บางออร่าไม่ใช่ ParticleEmitter ตอนแรก Peppermint Parade เลยขายไม่ได้)
+-- ถ้าขายไม่สำเร็จจะลองใหม่ทุก 3 วิ
 task.spawn(function()
     local sellPowerUpEvent = rEvents:WaitForChild("sellPowerUpEvent", 15)
-    local soldAura = setmetatable({}, { __mode = "k" }) -- กันยิงขายตัวเดิมซ้ำ
-    local warned = false
+    local powerUpsFolder = LocalPlayer:WaitForChild("powerUpsFolder", 15)
+    local lastTry = setmetatable({}, { __mode = "k" })
+    if not powerUpsFolder then Log("ไม่เจอ powerUpsFolder ขายออร่าไม่ได้") end
+
     while isScriptAlive do
-        if _G.AutoSellParade and sellPowerUpEvent then
-            if not getnilinstances then
-                if not warned then Log("executor นี้ไม่มี getnilinstances ขายออร่าไม่ได้"); warned = true end
-            else
-                pcall(function()
-                    for _, v in ipairs(getnilinstances()) do
-                        if not (_G.AutoSellParade and isScriptAlive) then break end
-                        if v.ClassName == "ParticleEmitter" and v.Name == "Peppermint Parade" and not soldAura[v] then
-                            soldAura[v] = true
-                            sellPowerUpEvent:FireServer("sellPowerUp", v)
-                            task.wait(0.05)
-                        end
+        local active, anyOn = GetActive("aura")
+        if anyOn and sellPowerUpEvent and powerUpsFolder then
+            pcall(function()
+                for _, v in ipairs(powerUpsFolder:GetDescendants()) do
+                    if not isScriptAlive then break end
+                    local p = v.Parent
+                    local isItem = (p == powerUpsFolder) or (p and p.Parent == powerUpsFolder)
+                    local key = isItem and active[SellKey(v.Name)]
+                    if key and _G[key] and (not lastTry[v] or tick() - lastTry[v] > 3) then
+                        lastTry[v] = tick()
+                        sellPowerUpEvent:FireServer("sellPowerUp", v)
+                        task.wait(0.05)
                     end
-                end)
-            end
+                end
+            end)
         end
         task.wait(0.5)
     end
 end)
 
--- Fast Auto Sell Skin: CelestialBenchPress
+-- สกิน: machineSkinRemote:InvokeServer("sell", <ชื่อสกิน>)
+-- หาชื่อจริงของสกินที่เรามีในตัวผู้เล่นก่อน (ตัวพิมพ์ตรงกับเกม) ถ้าไม่เจอใช้ชื่อแบบ PascalCase
+-- เช่น "Cookie Crunch Dumbbell" -> "CookieCrunchDumbbell" (แบบเดียวกับ CelestialBenchPress)
+local function ToPascal(name)
+    local out = ""
+    for word in string.gmatch(tostring(name), "[%w]+") do
+        out = out .. string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2)
+    end
+    return out
+end
+
+local skinNameCache, skinCacheTime = {}, 0
+local function RefreshSkinNames()
+    skinNameCache = {}
+    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    for _, v in ipairs(LocalPlayer:GetDescendants()) do
+        if not (pg and v:IsDescendantOf(pg)) then
+            local k = SellKey(v.Name)
+            for _, s in ipairs(_G.SellItemList) do
+                if s.Type == "skin" then
+                    local sk = SellKey(s.Name)
+                    if k == sk or k == sk .. "skin" then
+                        skinNameCache[s.Key] = skinNameCache[s.Key] or {}
+                        skinNameCache[s.Key][v.Name] = true
+                    end
+                end
+            end
+        end
+    end
+    skinCacheTime = tick()
+end
+
 task.spawn(function()
     while isScriptAlive do
-        if _G.AutoSellSkin then
-            task.spawn(function()
-                pcall(function() machineSkinRemote:InvokeServer("sell", "CelestialBenchPress") end)
-            end)
-            task.wait(0.05)
+        local anyOn = false
+        for _, s in ipairs(_G.SellItemList) do
+            if s.Type == "skin" and _G[s.Key] then anyOn = true break end
+        end
+
+        if anyOn then
+            if tick() - skinCacheTime > 3 then pcall(RefreshSkinNames) end
+            local anyFast = false
+            for _, s in ipairs(_G.SellItemList) do
+                if s.Type == "skin" and _G[s.Key] then
+                    if s.Fast then anyFast = true end
+                    local names = { [s.Name] = true, [ToPascal(s.Name)] = true }
+                    for real in pairs(skinNameCache[s.Key] or {}) do names[real] = true end
+                    for n in pairs(names) do
+                        task.spawn(function()
+                            pcall(function() machineSkinRemote:InvokeServer("sell", n) end)
+                        end)
+                    end
+                end
+            end
+            task.wait(anyFast and 0.05 or 0.3)
         else
             task.wait(0.5)
         end
     end
 end)
 
--- Post-Kill 10s (North Star Titan / Peppermint Commander)
+-- Post-Kill 10s (บอสที่อยู่ใน PostKillPositions)
 local function doPostKill(bossName)
     if isDoingPostKill then return end
     local pos = GetPostKillPos(bossName)
